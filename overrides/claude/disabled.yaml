@@ -1,0 +1,4 @@
+# List artifact names to exclude from Claude Code rendering.
+# One entry per line, prefixed with "- ".
+# Example:
+# - my-rule
