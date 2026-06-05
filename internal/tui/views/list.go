@@ -92,6 +92,10 @@ func (lv *ListView) SetItems(arts []artifacts.Artifact) {
 	lv.list.SetItems(listItems)
 }
 
+func (lv *ListView) SetTitle(title string) {
+	lv.list.Title = title
+}
+
 func firstLine(content string) string {
 	for _, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(line)

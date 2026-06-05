@@ -2,12 +2,26 @@ package op
 
 import "strings"
 
+// ListedItem mirrors entries returned by `op item list --format json`.
+type ListedItem struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Category string `json:"category"`
+}
+
+type Vault struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // Item mirrors the JSON returned by `op item get --format json`.
 type Item struct {
-	ID       string    `json:"id"`
-	Title    string    `json:"title"`
-	Sections []Section `json:"sections"`
-	Fields   []Field   `json:"fields"`
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Category   string    `json:"category"`
+	NotesPlain string    `json:"notesPlain"`
+	Sections   []Section `json:"sections"`
+	Fields     []Field   `json:"fields"`
 }
 
 // Section is a named group of fields inside a 1Password item.
@@ -20,6 +34,7 @@ type Section struct {
 type Field struct {
 	ID      string      `json:"id"`
 	Label   string      `json:"label"`
+	Type    string      `json:"type"`
 	Value   string      `json:"value"`
 	Section *SectionRef `json:"section,omitempty"`
 }
@@ -58,4 +73,20 @@ func (item *Item) FieldsInSection(sectionLabel string) []Field {
 		}
 	}
 	return out
+}
+
+// NoteContent returns the Secure Note body across known 1Password JSON shapes.
+func (item *Item) NoteContent() string {
+	if item.NotesPlain != "" {
+		return item.NotesPlain
+	}
+	for _, f := range item.Fields {
+		label := strings.ToLower(strings.TrimSpace(f.Label))
+		id := strings.ToLower(strings.TrimSpace(f.ID))
+		typ := strings.ToLower(strings.TrimSpace(f.Type))
+		if label == "notes" || label == "note" || id == "notesplain" || typ == "notesplain" {
+			return f.Value
+		}
+	}
+	return ""
 }

@@ -2,6 +2,7 @@ package artifacts
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/tzoght/agentic-skillz/internal/config"
@@ -22,9 +23,34 @@ func (a *Artifact) Render(tool config.Tool) string {
 
 // NativePath returns the in-repo path for the rendered artifact under .<tool>/.
 func (a *Artifact) NativePath(tool config.Tool) string {
-	dir := nativeDir(tool, a.Kind)
-	ext := nativeExt(tool)
-	return fmt.Sprintf(".%s/%s/%s%s", tool, dir, a.Name, ext)
+	if !SupportedByTool(tool, a.Kind) {
+		return ""
+	}
+	switch tool {
+	case config.ToolCursor:
+		switch a.Kind {
+		case KindSkill:
+			return filepath.ToSlash(filepath.Join(".cursor", "skills", a.Name, "SKILL.md"))
+		case KindCommand:
+			return filepath.ToSlash(filepath.Join(".cursor", "commands", a.Name+".md"))
+		case KindRule:
+			return filepath.ToSlash(filepath.Join(".cursor", "rules", a.Name+".mdc"))
+		}
+	case config.ToolClaude:
+		return fmt.Sprintf(".claude/%s/%s.md", nativeDir(tool, a.Kind), a.Name)
+	}
+	return fmt.Sprintf(".%s/%s/%s%s", tool, nativeDir(tool, a.Kind), a.Name, nativeExt(tool))
+}
+
+func SupportedByTool(tool config.Tool, kind Kind) bool {
+	switch tool {
+	case config.ToolCursor:
+		return kind == KindSkill || kind == KindCommand || kind == KindRule
+	case config.ToolClaude:
+		return kind == KindSkill || kind == KindCommand
+	default:
+		return false
+	}
 }
 
 func (a *Artifact) renderClaude() string {
@@ -40,7 +66,9 @@ func (a *Artifact) renderCursor() string {
 	var sb strings.Builder
 	sb.WriteString("---\n")
 	sb.WriteString(fmt.Sprintf("description: %s\n", firstLine(a.Content)))
-	sb.WriteString("alwaysApply: false\n")
+	if a.Kind == KindRule {
+		sb.WriteString("alwaysApply: false\n")
+	}
 	sb.WriteString("---\n")
 	sb.WriteString(a.Content)
 	return sb.String()
@@ -58,7 +86,14 @@ func nativeDir(tool config.Tool, kind Kind) string {
 			return "rules"
 		}
 	case config.ToolCursor:
-		return "rules"
+		switch kind {
+		case KindCommand:
+			return "commands"
+		case KindSkill:
+			return "skills"
+		case KindRule:
+			return "rules"
+		}
 	}
 	return string(kind) + "s"
 }

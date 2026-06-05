@@ -15,11 +15,12 @@ var detailBorder = lipgloss.NewStyle().
 
 // DetailView renders a single artifact's content as markdown.
 type DetailView struct {
-	artifact *artifacts.Artifact
-	renderer *glamour.TermRenderer
-	width    int
-	height   int
-	content  string
+	artifact      *artifacts.Artifact
+	renderer      *glamour.TermRenderer
+	width         int
+	height        int
+	content       string
+	installStatus string
 }
 
 func NewDetailView(width, height int) DetailView {
@@ -34,6 +35,7 @@ func (dv *DetailView) SetArtifact(a *artifacts.Artifact) {
 	dv.artifact = a
 	if a == nil {
 		dv.content = ""
+		dv.installStatus = ""
 		return
 	}
 	rendered, err := dv.renderer.Render(a.Content)
@@ -42,6 +44,10 @@ func (dv *DetailView) SetArtifact(a *artifacts.Artifact) {
 	} else {
 		dv.content = rendered
 	}
+}
+
+func (dv *DetailView) SetInstallStatus(status string) {
+	dv.installStatus = status
 }
 
 func (dv *DetailView) SetSize(w, h int) {
@@ -82,5 +88,10 @@ func (dv DetailView) View() string {
 		lines = append(lines, "  ...")
 	}
 
-	return header + "\n" + strings.Join(lines, "\n")
+	status := ""
+	if dv.installStatus != "" {
+		status = "\n" + lipgloss.NewStyle().Foreground(lipgloss.Color("241")).Render(dv.installStatus) + "\n"
+	}
+
+	return header + status + "\n" + strings.Join(lines, "\n")
 }

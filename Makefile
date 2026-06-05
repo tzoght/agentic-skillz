@@ -1,9 +1,13 @@
-GO      ?= /tmp/go/bin/go
+GO      ?= go
 GOPATH  ?= /tmp/gopath
+GOBIN   ?= $(HOME)/.local/go/bin
+WAILS   ?= $(shell command -v wails 2>/dev/null || printf "$(GOBIN)/wails")
 BINARY  := skillz
-PKG     := ./cmd/skillz
+PKG     := .
 OUT     := bin/$(BINARY)
 
+OP_VAULT    ?= agentic-skillz
+OP_ITEM     ?= agentic-skillz
 OP_VERSION  ?= 2.29.0
 OP_ARCH     := $(shell uname -m | sed 's/x86_64/amd64/;s/arm64/arm64/')
 OP_ZIP      := op_darwin_$(OP_ARCH)_v$(OP_VERSION).zip
@@ -12,21 +16,35 @@ OP_DEST     ?= $(HOME)/.local/bin/op
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build install install-op fmt lint test test-unit test-integration ci clean dev
+.PHONY: help build build-cli install install-wails install-op signin-op bootstrap-vault fmt lint test test-unit test-integration ci clean dev package
 
 ## help: print all available targets
 help:
 	@grep -E '^##' Makefile | sed 's/## //' | column -t -s ':'
 
-## build: compile the skillz binary to bin/
-build:
-	@mkdir -p bin
-	GOPATH=$(GOPATH) $(GO) build -o $(OUT) $(PKG)
-	@echo "Built $(OUT)"
+## build: build the Wails desktop app
+build: install-wails
+	$(WAILS) build
 
-## install: install skillz to $(GOPATH)/bin
-install:
-	GOPATH=$(GOPATH) $(GO) install $(PKG)
+## build-cli: compile the legacy CLI binary to bin/skillz-cli
+build-cli:
+	@mkdir -p bin
+	GOPATH=$(GOPATH) $(GO) build -o bin/skillz-cli ./cmd/skillz
+	@echo "Built bin/skillz-cli"
+
+## install: install the Wails desktop binary
+install: build
+
+## install-wails: install the Wails v2 CLI if needed
+install-wails:
+	@if command -v "$(WAILS)" >/dev/null 2>&1; then \
+		echo "wails already installed"; \
+		"$(WAILS)" version; \
+	else \
+		echo "Installing Wails v2 CLI to $(GOBIN)"; \
+		mkdir -p "$(GOBIN)"; \
+		GOBIN="$(GOBIN)" $(GO) install github.com/wailsapp/wails/v2/cmd/wails@latest; \
+	fi
 
 ## install-op: install the 1Password CLI (op) — skips if already present
 install-op:
@@ -46,6 +64,39 @@ install-op:
 		rm -rf /tmp/$(OP_ZIP) /tmp/op-install; \
 		echo "Installed: $$(op --version)"; \
 	fi
+
+## signin-op: sign in to the 1Password CLI
+signin-op: install-op
+	@if op whoami >/dev/null 2>&1; then \
+		echo "Already signed in to 1Password: $$(op whoami)"; \
+	else \
+		op signin; \
+	fi
+
+## bootstrap-vault: seed $(OP_VAULT) with one prefixed Secure Note per artifact kind
+bootstrap-vault: signin-op
+	@set -eu; \
+	vault="$(OP_VAULT)"; \
+	if ! op whoami >/dev/null 2>&1; then \
+		echo "Not signed in to 1Password. Run: make signin-op"; \
+		exit 1; \
+	fi; \
+	op vault get "$$vault" >/dev/null; \
+	seed_note() { \
+		title="$$1"; \
+		body="$$2"; \
+		if op item get "$$title" --vault "$$vault" >/dev/null 2>&1; then \
+			echo "Updating $$vault/$$title"; \
+			op item edit "$$title" --vault "$$vault" "notesPlain=$$body" >/dev/null; \
+		else \
+			echo "Creating $$vault/$$title"; \
+			op item create --category "Secure Note" --title "$$title" --vault "$$vault" "notesPlain=$$body" >/dev/null; \
+		fi; \
+	}; \
+	seed_note "skl:bootstrap-skill" "$$(printf '%s\n\n%s\n' "# Bootstrap skill" "Use this starter skill to document a reusable agent workflow.")"; \
+	seed_note "cmd:bootstrap-command" "$$(printf '%s\n\n%s\n' "# Bootstrap command" "Use this starter command to capture a repeatable prompt or CLI action.")"; \
+	seed_note "rul:bootstrap-rule" "$$(printf '%s\n\n%s\n' "# Bootstrap rule" "Use this starter rule to record persistent guidance for agent behavior.")"; \
+	echo "Seeded $$vault with skl:bootstrap-skill, cmd:bootstrap-command, and rul:bootstrap-rule."
 
 ## fmt: auto-format Go source files
 fmt:
@@ -72,8 +123,11 @@ ci: fmt lint test build
 
 ## clean: remove build artifacts
 clean:
-	rm -rf bin/
+	rm -rf bin/ build/bin frontend/dist frontend/node_modules
 
-## dev: run the shell in the current directory
-dev: build
-	./$(OUT) shell
+## dev: run the Wails desktop app in development mode
+dev: install-wails
+	$(WAILS) dev
+
+## package: build the macOS .app bundle
+package: build

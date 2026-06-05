@@ -8,21 +8,13 @@ import (
 )
 
 func TestFromItem_ExtractsAllKinds(t *testing.T) {
-	item := &op.Item{
-		Title: "test",
-		Sections: []op.Section{
-			{ID: "s1", Label: "Skills"},
-			{ID: "s2", Label: "Commands"},
-			{ID: "s3", Label: "Rules"},
-		},
-		Fields: []op.Field{
-			{ID: "f1", Label: "my skill", Value: "# My Skill\nDo things.", Section: &op.SectionRef{ID: "s1"}},
-			{ID: "f2", Label: "my-cmd", Value: "# Command\n...", Section: &op.SectionRef{ID: "s2"}},
-			{ID: "f3", Label: "a rule", Value: "# Rule\n...", Section: &op.SectionRef{ID: "s3"}},
-		},
+	items := []op.Item{
+		{Title: "skl:my skill", NotesPlain: "# My Skill\nDo things."},
+		{Title: "cmd:my-cmd", NotesPlain: "# Command\n..."},
+		{Title: "rul:a rule", NotesPlain: "# Rule\n..."},
 	}
 
-	got := artifacts.FromItem(item)
+	got := artifacts.FromItems(items)
 	if len(got) != 3 {
 		t.Fatalf("expected 3 artifacts, got %d", len(got))
 	}
@@ -44,14 +36,12 @@ func TestFromItem_ExtractsAllKinds(t *testing.T) {
 }
 
 func TestFromItem_SkipsEmptyFields(t *testing.T) {
-	item := &op.Item{
-		Sections: []op.Section{{ID: "s1", Label: "Skills"}},
-		Fields: []op.Field{
-			{ID: "f1", Label: "empty", Value: "", Section: &op.SectionRef{ID: "s1"}},
-			{ID: "f2", Label: "", Value: "content", Section: &op.SectionRef{ID: "s1"}},
-		},
+	items := []op.Item{
+		{Title: "skl:empty", NotesPlain: ""},
+		{Title: "note", NotesPlain: "# Ignore me"},
+		{Title: "cmd:", NotesPlain: "# Empty name"},
 	}
-	got := artifacts.FromItem(item)
+	got := artifacts.FromItems(items)
 	if len(got) != 0 {
 		t.Errorf("expected 0 artifacts, got %d", len(got))
 	}
@@ -59,16 +49,24 @@ func TestFromItem_SkipsEmptyFields(t *testing.T) {
 
 func TestFromItem_SectionCaseInsensitive(t *testing.T) {
 	item := &op.Item{
-		Sections: []op.Section{{ID: "s1", Label: "SKILLS"}},
-		Fields: []op.Field{
-			{ID: "f1", Label: "test", Value: "# Test", Section: &op.SectionRef{ID: "s1"}},
-		},
+		Title:  "SKL:Test Skill",
+		Fields: []op.Field{{ID: "notesPlain", Label: "notes", Value: "# Test"}},
 	}
-	got := artifacts.FromItem(item)
-	if len(got) != 1 {
-		t.Fatalf("expected 1 artifact, got %d", len(got))
+	got, ok := artifacts.FromItem(item)
+	if !ok {
+		t.Fatal("expected artifact")
 	}
-	if got[0].Kind != artifacts.KindSkill {
-		t.Errorf("expected KindSkill, got %s", got[0].Kind)
+	if got.Kind != artifacts.KindSkill || got.Name != "test-skill" || got.Content != "# Test" {
+		t.Errorf("unexpected artifact: %+v", got)
+	}
+}
+
+func TestKindAndNameFromTitle(t *testing.T) {
+	kind, name, ok := artifacts.KindAndNameFromTitle("cmd:Run Tests!")
+	if !ok {
+		t.Fatal("expected title to parse")
+	}
+	if kind != artifacts.KindCommand || name != "run-tests" {
+		t.Errorf("unexpected parse: kind=%s name=%s", kind, name)
 	}
 }

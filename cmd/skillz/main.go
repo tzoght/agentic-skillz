@@ -236,7 +236,7 @@ func buildInstalledCmd(cfg *config.Config) *cobra.Command {
 				return err
 			}
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "TOOL\tKIND\tNAME\tSTATUS")
+			fmt.Fprintln(w, "TOOL\tKIND\tNAME\tSTATUS\tEXPECTED\tINSTALLED")
 			for _, e := range entries {
 				if flagKind != "" && e.Kind != flagKind {
 					continue
@@ -244,7 +244,7 @@ func buildInstalledCmd(cfg *config.Config) *cobra.Command {
 				if flagManaged && e.Status == install.OnlyInHome {
 					continue
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", e.Tool, e.Kind, e.Name, e.Status)
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", e.Tool, e.Kind, e.Name, e.Status, shortHash(e.ExpectedHash), shortHash(e.InstalledHash))
 			}
 			w.Flush()
 			return nil
@@ -510,6 +510,13 @@ func headline(content string) string {
 		}
 	}
 	return ""
+}
+
+func shortHash(hash string) string {
+	if len(hash) <= 12 {
+		return hash
+	}
+	return hash[:12]
 }
 
 func toggleDisabled(cfg *config.Config, toolName, name string, disable bool) error {

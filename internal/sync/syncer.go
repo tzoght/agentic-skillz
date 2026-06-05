@@ -51,12 +51,12 @@ func New(cfg *config.Config) *Syncer {
 // Sync fetches from 1Password, writes shared/, and renders native trees.
 // If dryRun is true, no files are written and the returned Result shows what would change.
 func (s *Syncer) Sync(dryRun bool, tools []config.Tool) (*Result, error) {
-	item, err := s.client.GetItem()
+	items, err := s.client.GetSecureNotes()
 	if err != nil {
 		return nil, fmt.Errorf("fetch from 1Password: %w", err)
 	}
 
-	fetched := artifacts.FromItem(item)
+	fetched := artifacts.FromItems(items)
 	result := &Result{}
 
 	// Phase 1: write shared/
@@ -75,6 +75,9 @@ func (s *Syncer) Sync(dryRun bool, tools []config.Tool) (*Result, error) {
 	disabled := s.loadDisabled()
 	for _, tool := range tools {
 		for _, a := range fetched {
+			if !artifacts.SupportedByTool(tool, a.Kind) {
+				continue
+			}
 			key := fmt.Sprintf("%s/%s", a.Kind, a.Name)
 			toolKey := fmt.Sprintf("%s/%s/%s", tool, a.Kind, a.Name)
 			if disabled[key] || disabled[toolKey] {
@@ -101,7 +104,11 @@ func (s *Syncer) writeShared(a *artifacts.Artifact, dryRun bool) (Change, error)
 }
 
 func (s *Syncer) writeNative(a *artifacts.Artifact, tool config.Tool, dryRun bool) (Change, error) {
-	path := filepath.Join(s.cfg.RepoDir, a.NativePath(tool))
+	rel := a.NativePath(tool)
+	if rel == "" {
+		return Change{Status: StatusUnchanged}, nil
+	}
+	path := filepath.Join(s.cfg.RepoDir, rel)
 	return s.writeFile(path, a.Render(tool), dryRun)
 }
 
